@@ -1,0 +1,35 @@
+name: Fork differential CLI research
+on:
+  push:
+    branches: [research/differential-cli]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate harness against GNU itself
+        run: |
+          python3 research/differential_cli.py --candidate /usr/bin/env --output control.json
+          python3 -c 'import json; r=json.load(open("control.json")); assert r["cases"] > 0 and not r["mismatches"], r'
+      - name: Build candidate
+        run: cargo build --locked --release --no-default-features --features "cut uniq paste comm" --bin coreutils
+      - name: Compare candidate
+        run: |
+          git rev-parse HEAD
+          rustc -Vv
+          python3 research/differential_cli.py --candidate target/release/coreutils --output differential-report.json
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: differential-cli-evidence
+          path: |
+            control.json
+            differential-report.json
+          if-no-files-found: warn
