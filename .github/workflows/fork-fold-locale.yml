@@ -1,4 +1,4 @@
-name: Fork fold locale regression reproduction
+name: Fork fold locale validation
 on:
   push:
     branches: [research/fold-single-byte-locale]
@@ -6,26 +6,33 @@ on:
 permissions:
   contents: read
 jobs:
-  reproduce:
+  validate:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Confirm the five regression cases reproduce on the unchanged implementation
+      - name: Five targeted locale regression cases
         shell: bash
         run: |
-          set +e
-          cargo test --locked --no-default-features --features fold --test tests test_fold_locale_character_count -- --nocapture > fold-test.log 2>&1
-          status=$?
-          set -e
-          cat fold-test.log
-          test "$status" -ne 0
-          grep -E 'test result: FAILED\. 2 passed; 3 failed;' fold-test.log
-      - name: Preserve regression evidence
+          cargo test --locked --no-default-features --features fold --test tests test_fold_locale_character_count -- --nocapture | tee fold-targeted.log
+          grep -E 'test result: ok\. 5 passed; 0 failed;' fold-targeted.log
+      - name: Entire fold test suite
+        if: always()
+        shell: bash
+        run: |
+          cargo test --locked --no-default-features --features fold --test tests test_fold:: -- --nocapture > fold-suite.log 2>&1 || { cat fold-suite.log; exit 1; }
+          cat fold-suite.log
+      - name: Formatting
+        if: always()
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        if: always()
+        run: cargo clippy --locked -p uu_fold --all-targets -- -D warnings
+      - name: Preserve test evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fold-regression-baseline
-          path: fold-test.log
+          name: fold-locale-validation
+          path: fold-*.log
