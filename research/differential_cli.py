@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import tempfile
 
-UTILITIES = ("cut", "uniq", "paste", "comm")
+UTILITIES = ("cut", "uniq", "paste", "comm", "tr", "fold", "head", "tail", "expand", "unexpand")
 ENV = {**os.environ, "LC_ALL": "C", "LANG": "C"}
 ENV.pop("POSIXLY_CORRECT", None)
 ENV.pop("LANGUAGE", None)
@@ -36,7 +36,7 @@ def cases():
     inputs = [b"", b"\n", b"a", b"a\n", b"a\n\n", b"a:b::c\n:d:\n",
               b"a\tb\tc\n\nx\ty", b"a\0b\nc\0", b"\xff:a\n",
               b"a\na\nb\nb\n", "aé:β\n".encode()]
-    for _ in range(12):
+    for _ in range(64):
         inputs.append(bytes(rng.choice(b"ab :\t\n\x00\xff") for _ in range(rng.randrange(1, 45))))
     for data, args in itertools.product(inputs, [
         ["-b", "1,3-4"], ["-b", "2-"], ["-b", "-2,2-3"],
@@ -50,6 +50,21 @@ def cases():
         ["-s", "1"], ["-w", "1"], ["-z"], ["-c", "-i"],
     ]):
         yield "uniq", args, data, {}
+    for data, args in itertools.product(inputs, [
+        ["a-z", "A-Z"], ["-d", "[:digit:]"], ["-s", "ab"],
+        ["-ds", "a", "b"], ["-c", "-d", "ab"], ["-t", "abc", "x"],
+        ["-s", "[:space:]"], [r"\t", ":"], [r"\000", "x"],
+    ]):
+        yield "tr", args, data, {}
+    for util, choices in [
+        ("fold", [["-w", "1"], ["-w", "4"], ["-s", "-w", "4"], ["-b", "-w", "7"]]),
+        ("head", [["-n", "0"], ["-n", "2"], ["-n", "-1"], ["-c", "4"], ["-c", "-3"], ["-z", "-n", "2"]]),
+        ("tail", [["-n", "0"], ["-n", "2"], ["-n", "+2"], ["-c", "4"], ["-c", "+3"], ["-z", "-n", "2"]]),
+        ("expand", [[], ["-i"], ["-t", "3"], ["-t", "2,5,9"]]),
+        ("unexpand", [[], ["-a"], ["-t", "3"], ["-t", "2,5,9"]]),
+    ]:
+        for data, args in itertools.product(inputs, choices):
+            yield util, args, data, {}
     file_pairs = [
         (b"", b""), (b"a\nb\n", b"x\n"), (b"a\n\nb", b"\n"),
         (b"\x00a\n", b"\xff\n"), (b"a\nb\nc\n", b"a\nc\nd\n"),
@@ -87,7 +102,8 @@ def main():
             ref = run([references[util], *argv], data, cwd)
             actual = run([candidate, util, *argv], data, cwd)
             report["cases"] += 1
-            if ref.get("code") not in (0, None) and actual.get("code") == ref["code"]:
+            if (ref.get("code") not in (0, None) and actual.get("code") == ref["code"]
+                    and ref["stdout"] == actual["stdout"]):
                 report["both_failed"] += 1
                 continue
             if (ref.get("code") == actual.get("code") == 0
