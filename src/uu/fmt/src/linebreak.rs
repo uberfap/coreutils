@@ -258,11 +258,9 @@ fn find_kp_breakpoints<'a, T: Clone + Iterator<Item = &'a WordInfo<'a>>>(
     let mut next_active_breaks = vec![];
 
     let stretch = args.opts.width - args.opts.goal;
-    let minlength = if args.opts.goal <= 10 {
-        1
-    } else {
-        args.opts.goal.saturating_sub(2 * stretch).max(1)
-    };
+    // Experimental: retain shorter feasible lines instead of pruning them
+    // before comparing their demerits with other layouts.
+    let minlength = 1;
     let mut new_linebreaks = vec![];
     // the first word was written before this, so work out here whether the
     // word after it starts a sentence
