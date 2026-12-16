@@ -15,6 +15,7 @@ use unicode_width::UnicodeWidthChar;
 use uucore::display::Quotable;
 use uucore::error::{FromIo, UResult, USimpleError};
 use uucore::format_usage;
+use uucore::i18n::charmap::{Encoding, locale_encoding};
 use uucore::show;
 use uucore::translate;
 
@@ -45,6 +46,7 @@ struct FoldContext<'a, W: Write> {
     spaces: bool,
     width: usize,
     mode: WidthMode,
+    single_byte: bool,
     writer: &'a mut W,
     output: &'a mut Vec<u8>,
     col_count: &'a mut usize,
@@ -349,8 +351,8 @@ fn next_tab_stop(col_count: usize) -> usize {
     col_count + TAB_WIDTH - col_count % TAB_WIDTH
 }
 
-fn compute_col_count(buffer: &[u8], mode: WidthMode) -> usize {
-    if let Ok(s) = std::str::from_utf8(buffer) {
+fn compute_col_count(buffer: &[u8], mode: WidthMode, single_byte: bool) -> usize {
+    if !single_byte && let Ok(s) = std::str::from_utf8(buffer) {
         let mut width = 0;
         for ch in s.chars() {
             match ch {
@@ -403,7 +405,7 @@ fn emit_output<W: Write>(ctx: &mut FoldContext<'_, W>) -> UResult<()> {
         ctx.output.clear();
     }
 
-    *ctx.col_count = compute_col_count(ctx.output, ctx.mode);
+    *ctx.col_count = compute_col_count(ctx.output, ctx.mode, ctx.single_byte);
 
     if ctx.spaces {
         // Rebase the remembered whitespace position into the remaining buffer.
@@ -759,6 +761,7 @@ fn fold_file<T: Read, W: Write>(
             spaces,
             width,
             mode,
+            single_byte: locale_encoding() == Encoding::SingleByte,
             writer,
             output: &mut output,
             col_count: &mut col_count,
@@ -772,11 +775,17 @@ fn fold_file<T: Read, W: Write>(
             if buffer.is_empty() {
                 break;
             }
-            pending.extend_from_slice(buffer);
             let consumed = buffer.len();
-            file.consume(consumed);
-
-            process_pending_chunk(&mut pending, &mut ctx)?;
+            if ctx.single_byte {
+                // In a single-byte locale, even valid UTF-8 byte sequences
+                // consist of independent characters.
+                process_ascii_line(buffer, &mut ctx)?;
+                file.consume(consumed);
+            } else {
+                pending.extend_from_slice(buffer);
+                file.consume(consumed);
+                process_pending_chunk(&mut pending, &mut ctx)?;
+            }
         }
 
         if !pending.is_empty() {
