@@ -1014,3 +1014,24 @@ fn test_fold_after_long_line_is_flushed(
         .succeeds()
         .stdout_is_bytes(expected);
 }
+
+
+// The same bytes must be counted according to the active character encoding.
+#[rstest]
+#[case::c_columns("C", &["-w1"], b"\xc3\n\xa9")]
+#[case::posix_columns("POSIX", &["-w1"], b"\xc3\n\xa9")]
+#[case::c_characters("C", &["-c", "-w1"], b"\xc3\n\xa9")]
+#[case::utf8_columns("C.UTF-8", &["-w1"], b"\xc3\xa9")]
+#[case::utf8_characters("C.UTF-8", &["-c", "-w1"], b"\xc3\xa9")]
+fn test_fold_locale_character_count(
+    #[case] locale: &str,
+    #[case] args: &[&str],
+    #[case] expected: &[u8],
+) {
+    new_ucmd!()
+        .env("LC_ALL", locale)
+        .args(args)
+        .pipe_in(b"\xc3\xa9".to_vec())
+        .succeeds()
+        .stdout_is_bytes(expected);
+}
