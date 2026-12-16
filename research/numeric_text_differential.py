@@ -99,7 +99,7 @@ def main():
         for index, (util, opts, data, files) in enumerate(cases()):
             for name, value in files.items():
                 (Path(cwd) / name).write_bytes(value)
-            ref = run([refs[util], *opts], data, cwd)
+            ref = run([util, *opts], data, cwd)
             actual = run([candidate, util, *opts], data, cwd)
             if ref == actual and "timeout" not in ref:
                 key = "exact"
