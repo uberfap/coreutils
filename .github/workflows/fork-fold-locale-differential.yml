@@ -33,11 +33,12 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/fold-baseline" e7a0dcffe31d04b399577aaa9e089883b3336735
           cd "$RUNNER_TEMP/fold-baseline"
           cargo build --locked --release --no-default-features --features fold --bin coreutils
-          cp target/release/coreutils "$RUNNER_TEMP/fold-baseline-bin"
+          mkdir -p "$RUNNER_TEMP/fold-baseline-bin"
+          cp target/release/coreutils "$RUNNER_TEMP/fold-baseline-bin/coreutils"
       - name: Build candidate
         run: cargo build --locked --release --no-default-features --features fold --bin coreutils
       - name: Compare exact outputs, exit status, and stderr
-        run: python3 research/fold_locale_differential.py "$RUNNER_TEMP/gnu-reference/usr/bin/gnufold" "$RUNNER_TEMP/fold-baseline-bin" target/release/coreutils
+        run: python3 research/fold_locale_differential.py "$RUNNER_TEMP/gnu-reference/usr/bin/gnufold" "$RUNNER_TEMP/fold-baseline-bin/coreutils" target/release/coreutils
       - name: Preserve differential evidence
         if: always()
         uses: actions/upload-artifact@v4
