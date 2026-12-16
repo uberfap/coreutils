@@ -1,0 +1,49 @@
+name: Fork numeric and text differential
+on:
+  push:
+    branches: [research/numeric-text-differential]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Extract verified GNU 9.12 reference
+        shell: bash
+        run: |
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/gnu-reference.deb" 'https://github.com/uutils/thirdparty-artifacts/releases/download/coreutils-ppa-9.12-0ubuntu1-ppa1/gnu-coreutils_9.12-0ubuntu1.ppa1_amd64.deb'
+          echo "c6f5b255a927d24d769a39d714cca8b41c6125b7e04a5186c0d99007ab296cf1  $RUNNER_TEMP/gnu-reference.deb" | sha256sum -c
+          dpkg-deb -x "$RUNNER_TEMP/gnu-reference.deb" "$RUNNER_TEMP/gnu-reference"
+          reference_dir="$RUNNER_TEMP/gnu-reference-bin"
+          mkdir -p "$reference_dir"
+          for util in sort join nl fmt numfmt seq base64 base32; do
+            binary="$RUNNER_TEMP/gnu-reference/usr/bin/gnu$util"
+            test -x "$binary"
+            ln -s "$binary" "$reference_dir/$util"
+            "$reference_dir/$util" --version | grep -F 'GNU coreutils) 9.12'
+          done
+          echo "GNU_REFERENCE_DIR=$reference_dir" >> "$GITHUB_ENV"
+      - name: Self-comparison control
+        run: |
+          export PATH="$GNU_REFERENCE_DIR:$PATH"
+          python3 research/numeric_text_differential.py --candidate /usr/bin/env --output numeric-control.json --control
+      - name: Build candidate
+        run: cargo build --locked --release --no-default-features --features "sort join nl fmt numfmt seq base64 base32" --bin coreutils
+      - name: Compare candidate
+        run: |
+          export PATH="$GNU_REFERENCE_DIR:$PATH"
+          python3 research/numeric_text_differential.py --candidate target/release/coreutils --output numeric-differential.json
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: numeric-text-differential
+          path: |
+            numeric-control.json
+            numeric-differential.json
+          if-no-files-found: warn
