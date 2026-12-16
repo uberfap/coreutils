@@ -1,0 +1,47 @@
+name: Fork fold locale differential
+on:
+  push:
+    branches: [research/fold-single-byte-locale]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Extract upstream GNU reference package
+        shell: bash
+        run: |
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/gnu-reference.deb" 'https://github.com/uutils/thirdparty-artifacts/releases/download/coreutils-ppa-9.12-0ubuntu1-ppa1/gnu-coreutils_9.12-0ubuntu1.ppa1_amd64.deb'
+          echo "c6f5b255a927d24d769a39d714cca8b41c6125b7e04a5186c0d99007ab296cf1  $RUNNER_TEMP/gnu-reference.deb" | sha256sum -c
+          dpkg-deb -x "$RUNNER_TEMP/gnu-reference.deb" "$RUNNER_TEMP/gnu-reference"
+          "$RUNNER_TEMP/gnu-reference/usr/bin/gnufold" --version | grep -F 'GNU coreutils) 9.12'
+      - name: Generate and verify Latin-1 locale
+        shell: bash
+        run: |
+          sudo localedef -i en_US -f ISO-8859-1 en_US.ISO-8859-1
+          test "$(LC_ALL=en_US.ISO-8859-1 locale charmap)" = ISO-8859-1
+          test "$(LC_ALL=C.UTF-8 locale charmap)" = UTF-8
+      - name: Build unchanged baseline
+        shell: bash
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/fold-baseline" e7a0dcffe31d04b399577aaa9e089883b3336735
+          cd "$RUNNER_TEMP/fold-baseline"
+          cargo build --locked --release --no-default-features --features fold --bin coreutils
+          cp target/release/coreutils "$RUNNER_TEMP/fold-baseline-bin"
+      - name: Build candidate
+        run: cargo build --locked --release --no-default-features --features fold --bin coreutils
+      - name: Compare exact outputs, exit status, and stderr
+        run: python3 research/fold_locale_differential.py "$RUNNER_TEMP/gnu-reference/usr/bin/gnufold" "$RUNNER_TEMP/fold-baseline-bin" target/release/coreutils
+      - name: Preserve differential evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fold-locale-differential
+          path: fold-differential.json
+          if-no-files-found: warn
