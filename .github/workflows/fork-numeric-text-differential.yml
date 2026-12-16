@@ -38,6 +38,8 @@ jobs:
         run: |
           export PATH="$GNU_REFERENCE_DIR:$PATH"
           python3 research/numeric_text_differential.py --candidate target/release/coreutils --output numeric-differential.json
+      - name: Isolate fmt line wrapping
+        run: python3 research/fmt_layout_probe.py "$GNU_REFERENCE_DIR/fmt" "$PWD/target/release/coreutils"
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -46,4 +48,5 @@ jobs:
           path: |
             numeric-control.json
             numeric-differential.json
+            fmt-layout-probe.json
           if-no-files-found: warn
