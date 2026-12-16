@@ -1,0 +1,39 @@
+name: Fork-only wc validation
+on:
+  push:
+    branches: [ci/wc-17481-validation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Toolchain
+        run: rustup show
+      - name: Formatting
+        run: cargo fmt --all -- --check
+      - name: Candidate regression and wc suite
+        run: cargo test --locked --no-default-features --features wc test_wc::
+      - name: Clippy
+        run: cargo clippy --locked --no-default-features --features wc --all-targets -- -D warnings
+      - name: Regression tests must fail without fix
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          git restore --source=e7a0dcffe31d04b399577aaa9e089883b3336735 -- src/uu/wc/src/wc.rs
+          set +e
+          cargo test --locked --no-default-features --features wc test_utf8_word_separators > baseline.log 2>&1
+          rc=$?
+          set -e
+          cat baseline.log
+          test "$rc" -ne 0
+          grep -E 'test result: FAILED.*[1-9][0-9]* failed' baseline.log
