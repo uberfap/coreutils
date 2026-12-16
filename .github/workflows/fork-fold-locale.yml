@@ -12,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: "0f3f8709c4ffd7c31119dbe81d757270644ea610"
           persist-credentials: false
       - name: Five targeted locale regression cases
         shell: bash
