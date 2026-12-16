@@ -41,6 +41,15 @@ def encode(result):
             "stderr_hex": result[2].hex()}
 
 def main():
+    # Verify dispatch and binary identity before counting any discrepancies.
+    env = {**env_base, "LC_ALL": "C"}
+    for cmd in ([gnu], [baseline, "fold"], [candidate, "fold"]):
+        version = run([*cmd, "--version"], env, b"")
+        if version[0] != 0 or not version[1] or version[2]:
+            raise RuntimeError(f"invalid executable {cmd}: {version!r}")
+        control = run([*cmd, "-w2"], env, b"abc")
+        if control != (0, b"ab\nc", b""):
+            raise RuntimeError(f"dispatch control failed for {cmd}: {control!r}")
     report = {"cases": 0, "fixed": 0, "regressed": 0, "unchanged_mismatch": 0,
               "changed_mismatch": 0, "both_match": 0, "locales": {}, "differences": []}
     for name, overrides in locales.items():
