@@ -134,6 +134,7 @@ fn test_default_wrap_with_newlines() {
 #[case::dash_operand_does_not_swallow_the_next_argument(&["-", "-5"], "hello\n", "hello\n")]
 fn test_fold_stdin(#[case] args: &[&str], #[case] input: &str, #[case] expected: &str) {
     new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .args(args)
         .pipe_in(input)
         .succeeds()
@@ -155,6 +156,7 @@ fn test_multiple_wide_characters_in_column_mode() {
     }
 
     new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .args(&["-w", "10"])
         .pipe_in(input)
         .succeeds()
@@ -176,6 +178,7 @@ fn test_multiple_wide_characters_in_character_mode() {
     }
 
     new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .args(&["--characters", "-w", "10"])
         .pipe_in(input)
         .succeeds()
@@ -194,7 +197,11 @@ fn test_unicode_on_reader_buffer_boundary_in_character_mode() {
 
     let expected_tail = tail_inclusive(&fold_characters_reference(&input, 80), 4);
 
-    let result = new_ucmd!().arg("--characters").pipe_in(input).succeeds();
+    let result = new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
+        .arg("--characters")
+        .pipe_in(input)
+        .succeeds();
 
     let actual_tail = tail_inclusive(result.stdout_str(), 4);
 
@@ -221,6 +228,7 @@ fn test_fold_preserves_invalid_utf8_sequences() {
 fn test_fold_keeps_utf8_characters_next_to_invalid_bytes(#[case] input: &[u8]) {
     for extra in [None, Some("-s"), Some("-c")] {
         let mut cmd = new_ucmd!();
+        cmd.env("LC_ALL", "C.UTF-8");
         cmd.arg("-w2");
         if let Some(option) = extra {
             cmd.arg(option);
@@ -240,6 +248,7 @@ fn test_fold_keeps_utf8_characters_next_to_invalid_bytes(#[case] input: &[u8]) {
 fn test_fold_wraps_next_to_invalid_byte(#[case] input: &[u8], #[case] expected: &[u8]) {
     for extra in [None, Some("-s")] {
         let mut cmd = new_ucmd!();
+        cmd.env("LC_ALL", "C.UTF-8");
         cmd.arg("-w2");
         if let Some(option) = extra {
             cmd.arg(option);
@@ -249,6 +258,7 @@ fn test_fold_wraps_next_to_invalid_byte(#[case] input: &[u8], #[case] expected: 
             .stdout_is_bytes(expected);
     }
     new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .args(&["-w2", "-c"])
         .pipe_in(input.to_vec())
         .succeeds()
@@ -263,6 +273,7 @@ fn test_fold_wraps_next_to_invalid_byte(#[case] input: &[u8], #[case] expected: 
 fn test_full_width_before_column_reducing_control(#[case] input: &[u8]) {
     for extra in [None, Some("-s"), Some("-c")] {
         let mut cmd = new_ucmd!();
+        cmd.env("LC_ALL", "C.UTF-8");
         cmd.arg("-w3");
         if let Some(option) = extra {
             cmd.arg(option);
@@ -322,6 +333,7 @@ fn test_zero_width_spaces_in_column_mode() {
     let input = "\u{200B}".repeat(len);
 
     new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .pipe_in(input.clone())
         .succeeds()
         .stdout_is(&input);
@@ -332,6 +344,7 @@ fn test_zero_width_after_newline_in_column_mode() {
     let input = "abc\n\u{200B}From x\n\u{200D}\u{0301}\nb\n";
     for args in [&[][..], &["-s"]] {
         new_ucmd!()
+            .env("LC_ALL", "C.UTF-8")
             .args(args)
             .pipe_in(input)
             .succeeds()
@@ -346,6 +359,7 @@ fn test_zero_width_spaces_in_character_mode() {
     let expected = fold_characters_reference(&input, 80);
 
     new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .args(&["--characters"])
         .pipe_in(input)
         .succeeds()
@@ -380,9 +394,14 @@ fn test_zero_width_spaces_from_file() {
     let path = "zero-width.txt";
     ts.fixtures.write(path, &input);
 
-    ts.ucmd().arg(path).succeeds().stdout_is(&input);
+    ts.ucmd()
+        .env("LC_ALL", "C.UTF-8")
+        .arg(path)
+        .succeeds()
+        .stdout_is(&input);
 
     ts.ucmd()
+        .env("LC_ALL", "C.UTF-8")
         .args(&["--characters", path])
         .succeeds()
         .stdout_is(&expected);
@@ -416,7 +435,10 @@ fn test_zero_width_data_line_counts() {
     }
 
     let zero_width_spaces = "\u{200B}".repeat(len);
-    let column_spaces = new_ucmd!().pipe_in(zero_width_spaces.clone()).succeeds();
+    let column_spaces = new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
+        .pipe_in(zero_width_spaces.clone())
+        .succeeds();
     assert_eq!(
         newline_count(column_spaces.stdout()),
         0,
@@ -424,6 +446,7 @@ fn test_zero_width_data_line_counts() {
     );
 
     let characters_spaces = new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .args(&["--characters"])
         .pipe_in(zero_width_spaces)
         .succeeds();
@@ -788,6 +811,7 @@ fn test_combining_characters_nfc() {
     // e acute NFC form (single character)
     let e_acute_nfc = "\u{00E9}"; // é as single character
     new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .arg("-w2")
         .pipe_in(format!("{e_acute_nfc}{e_acute_nfc}{e_acute_nfc}"))
         .succeeds()
@@ -799,6 +823,7 @@ fn test_combining_characters_nfd() {
     // e acute NFD form (base + combining acute)
     let e_acute_nfd = "e\u{0301}"; // e + combining acute accent
     new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .arg("-w2")
         .pipe_in(format!("{e_acute_nfd}{e_acute_nfd}{e_acute_nfd}"))
         .succeeds()
@@ -810,6 +835,7 @@ fn test_fullwidth_characters() {
     // e fullwidth (takes 2 columns)
     let e_fullwidth = "\u{FF45}"; // ｅ
     new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .arg("-w2")
         .pipe_in(format!("{e_fullwidth}{e_fullwidth}"))
         .succeeds()
@@ -843,6 +869,7 @@ fn test_character_mode_special_chars() {
         ),
     ] {
         new_ucmd!()
+            .env("LC_ALL", "C.UTF-8")
             .args(args)
             .pipe_in(input)
             .succeeds()
@@ -1009,8 +1036,29 @@ fn test_fold_after_long_line_is_flushed(
     expected.extend_from_slice(rest);
 
     new_ucmd!()
+        .env("LC_ALL", "C.UTF-8")
         .arg(width)
         .pipe_in(input)
+        .succeeds()
+        .stdout_is_bytes(expected);
+}
+
+// The same bytes must be counted according to the active character encoding.
+#[rstest]
+#[case::c_columns("C", &["-w1"], b"\xc3\n\xa9")]
+#[case::posix_columns("POSIX", &["-w1"], b"\xc3\n\xa9")]
+#[case::c_characters("C", &["-c", "-w1"], b"\xc3\n\xa9")]
+#[case::utf8_columns("C.UTF-8", &["-w1"], b"\xc3\xa9")]
+#[case::utf8_characters("C.UTF-8", &["-c", "-w1"], b"\xc3\xa9")]
+fn test_fold_locale_character_count(
+    #[case] locale: &str,
+    #[case] args: &[&str],
+    #[case] expected: &[u8],
+) {
+    new_ucmd!()
+        .env("LC_ALL", locale)
+        .args(args)
+        .pipe_in(b"\xc3\xa9".to_vec())
         .succeeds()
         .stdout_is_bytes(expected);
 }
