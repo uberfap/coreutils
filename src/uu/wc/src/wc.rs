@@ -659,10 +659,16 @@ fn process_chunk<
 ) {
     for ch in text.chars() {
         if SHOW_WORDS {
-            let is_space = if is_posixly_correct {
+            let is_space = if is_utf8 {
+                match ch {
+                    '\u{0085}' => false,
+                    '\u{00a0}' | '\u{2007}' | '\u{202f}' | '\u{2060}' => !is_posixly_correct,
+                    _ => ch.is_whitespace(),
+                }
+            } else if is_posixly_correct {
                 matches!(ch, '\t'..='\r' | ' ')
             } else {
-                ch.is_whitespace() || (is_utf8 && ch == '\u{2060}')
+                ch.is_whitespace()
             };
 
             if is_space {
