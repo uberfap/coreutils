@@ -42,6 +42,40 @@ jobs:
           rustc -Vv
           export PATH="$GNU_REFERENCE_DIR:$PATH"
           python3 research/differential_cli.py --candidate target/release/coreutils --output differential-report.json
+      - name: Reduce fold discrepancies and test locale dependence
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import itertools, json, os, subprocess
+          from pathlib import Path
+          ref = str(Path(os.environ["GNU_REFERENCE_DIR"]) / "fold")
+          candidate = str(Path("target/release/coreutils").resolve())
+          inputs = [
+              b"\xc3\xa9", "éa".encode(), "中x".encode(), "a\u0301b".encode(),
+              b"a\xc3\xa9:\xce\xb2\n", b"\t\0", b"\t\0a", b"\t\0\t\t",
+              b"a\0b", b"\xff\0a", b"\t\0\xff",
+          ]
+          opts = [["-w", "1"], ["-w", "2"], ["-w", "4"],
+                  ["-s", "-w", "4"], ["-b", "-w", "1"], ["-c", "-w", "1"]]
+          report = {"cases": 0, "matches": 0, "mismatches": []}
+          for locale, data, args in itertools.product(["C", "C.UTF-8"], inputs, opts):
+              env = {**os.environ, "LC_ALL": locale, "LANG": locale}
+              a = subprocess.run([ref, *args], input=data, capture_output=True, timeout=3, env=env)
+              b = subprocess.run([candidate, "fold", *args], input=data, capture_output=True, timeout=3, env=env)
+              report["cases"] += 1
+              if (a.returncode, a.stdout) == (b.returncode, b.stdout):
+                  report["matches"] += 1
+                  continue
+              row = {"locale": locale, "args": args, "input_hex": data.hex(),
+                     "gnu_exit": a.returncode, "rust_exit": b.returncode,
+                     "gnu_stdout_hex": a.stdout.hex(), "rust_stdout_hex": b.stdout.hex(),
+                     "gnu_stderr": a.stderr.decode(errors="replace"),
+                     "rust_stderr": b.stderr.decode(errors="replace")}
+              report["mismatches"].append(row)
+              print(json.dumps(row, ensure_ascii=True))
+          Path("fold-probe.json").write_text(json.dumps(report, indent=2) + "\n")
+          print("Targeted fold cases:", report["cases"], "mismatches:", len(report["mismatches"]))
+          PY
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -50,4 +84,5 @@ jobs:
           path: |
             control.json
             differential-report.json
+            fold-probe.json
           if-no-files-found: warn
