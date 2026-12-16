@@ -1,7 +1,7 @@
 name: Fork numeric and text differential
 on:
   push:
-    branches: [research/numeric-text-differential]
+    branches: [experiment/fmt-minimum-line-length]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Extract verified GNU 9.12 reference
         shell: bash
         run: |
@@ -40,6 +41,38 @@ jobs:
           python3 research/numeric_text_differential.py --candidate target/release/coreutils --output numeric-differential.json
       - name: Isolate fmt line wrapping
         run: python3 research/fmt_layout_probe.py "$GNU_REFERENCE_DIR/fmt" "$PWD/target/release/coreutils"
+      - name: Compare with unchanged fmt implementation
+        shell: bash
+        run: |
+          mv fmt-layout-probe.json fmt-candidate.json
+          git worktree add --detach "$RUNNER_TEMP/fmt-baseline" 92ab23469de4777e530b99c3a67530b12c5864b4
+          (cd "$RUNNER_TEMP/fmt-baseline" && cargo build --locked --release --no-default-features --features fmt --bin coreutils)
+          python3 research/fmt_layout_probe.py "$GNU_REFERENCE_DIR/fmt" "$RUNNER_TEMP/fmt-baseline/target/release/coreutils"
+          mv fmt-layout-probe.json fmt-baseline.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          before = json.loads(Path("fmt-baseline.json").read_text())
+          after = json.loads(Path("fmt-candidate.json").read_text())
+          assert before["cases"] == after["cases"]
+          def key(row):
+              return row["input"], tuple(row["args"])
+          b = {key(r): r for r in before["differences"]}
+          a = {key(r): r for r in after["differences"]}
+          report = {
+              "cases": before["cases"],
+              "before_matches": before["matches"],
+              "after_matches": after["matches"],
+              "fixed": [b[k] for k in b.keys() - a.keys()],
+              "regressed": [a[k] for k in a.keys() - b.keys()],
+              "changed_mismatches": [{"before": b[k], "after": a[k]} for k in b.keys() & a.keys() if b[k] != a[k]],
+          }
+          Path("fmt-experiment.json").write_text(json.dumps(report, indent=2) + "\n")
+          print({k: len(v) if isinstance(v, list) else v for k,v in report.items()})
+          PY
+      - name: Full fmt regression suite
+        if: always()
+        run: cargo test --locked --no-default-features --features fmt --test tests test_fmt:: -- --nocapture
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -49,4 +82,7 @@ jobs:
             numeric-control.json
             numeric-differential.json
             fmt-layout-probe.json
+            fmt-baseline.json
+            fmt-candidate.json
+            fmt-experiment.json
           if-no-files-found: warn
