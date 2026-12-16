@@ -49,27 +49,7 @@ jobs:
           (cd "$RUNNER_TEMP/fmt-baseline" && cargo build --locked --release --no-default-features --features fmt --bin coreutils)
           python3 research/fmt_layout_probe.py "$GNU_REFERENCE_DIR/fmt" "$RUNNER_TEMP/fmt-baseline/target/release/coreutils"
           mv fmt-layout-probe.json fmt-baseline.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          before = json.loads(Path("fmt-baseline.json").read_text())
-          after = json.loads(Path("fmt-candidate.json").read_text())
-          assert before["cases"] == after["cases"]
-          def key(row):
-              return row["input"], tuple(row["args"])
-          b = {key(r): r for r in before["differences"]}
-          a = {key(r): r for r in after["differences"]}
-          report = {
-              "cases": before["cases"],
-              "before_matches": before["matches"],
-              "after_matches": after["matches"],
-              "fixed": [b[k] for k in b.keys() - a.keys()],
-              "regressed": [a[k] for k in a.keys() - b.keys()],
-              "changed_mismatches": [{"before": b[k], "after": a[k]} for k in b.keys() & a.keys() if b[k] != a[k]],
-          }
-          Path("fmt-experiment.json").write_text(json.dumps(report, indent=2) + "\n")
-          print({k: len(v) if isinstance(v, list) else v for k,v in report.items()})
-          PY
+          python3 research/compare_fmt_layout.py
       - name: Full fmt regression suite
         if: always()
         run: cargo test --locked --no-default-features --features fmt --test tests test_fmt:: -- --nocapture
