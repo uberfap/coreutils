@@ -805,24 +805,38 @@ fn test_simd_respects_glibc_tunables() {
     }
 }
 
-#[test]
-fn test_posixly_correct_whitespace() {
-    let input = "word\u{00A0}word"; // Non-breaking space
+#[rstest]
+#[case::ascii_space(' ', "2\n", "2\n")]
+#[case::next_line('\u{0085}', "1\n", "1\n")]
+#[case::no_break_space('\u{00a0}', "2\n", "1\n")]
+#[case::em_space('\u{2003}', "2\n", "2\n")]
+#[case::figure_space('\u{2007}', "2\n", "1\n")]
+#[case::zero_width_space('\u{200b}', "1\n", "1\n")]
+#[case::line_separator('\u{2028}', "2\n", "2\n")]
+#[case::narrow_no_break_space('\u{202f}', "2\n", "1\n")]
+#[case::word_joiner('\u{2060}', "2\n", "1\n")]
+#[case::ideographic_space('\u{3000}', "2\n", "2\n")]
+fn test_utf8_word_separators(
+    #[case] separator: char,
+    #[case] normal: &str,
+    #[case] posix: &str,
+) {
+    let input = format!("a{separator}b\n");
 
-    // Default: Unicode whitespace is respected
     new_ucmd!()
         .arg("-w")
-        .pipe_in(input)
+        .env("LC_ALL", "C.UTF-8")
+        .pipe_in(input.as_str())
         .succeeds()
-        .stdout_is("2\n");
+        .stdout_only(normal);
 
-    // POSIXLY_CORRECT: Only ASCII whitespace
     new_ucmd!()
         .arg("-w")
+        .env("LC_ALL", "C.UTF-8")
         .env("POSIXLY_CORRECT", "1")
-        .pipe_in(input)
+        .pipe_in(input.as_str())
         .succeeds()
-        .stdout_is("1\n");
+        .stdout_only(posix);
 }
 
 #[test]
