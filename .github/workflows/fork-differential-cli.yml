@@ -22,7 +22,7 @@ jobs:
           python3 research/differential_cli.py --candidate /usr/bin/env --output control.json
           python3 -c 'import json; r=json.load(open("control.json")); assert r["cases"] > 0 and not r["mismatches"], r'
       - name: Build candidate
-        run: cargo build --locked --release --no-default-features --features "cut uniq paste comm" --bin coreutils
+        run: cargo build --locked --release --no-default-features --features "cut uniq paste comm tr fold head tail expand unexpand" --bin coreutils
       - name: Compare candidate
         run: |
           git rev-parse HEAD
