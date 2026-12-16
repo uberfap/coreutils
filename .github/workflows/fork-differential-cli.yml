@@ -19,10 +19,21 @@ jobs:
           curl -fsSL --retry 2 -o "$RUNNER_TEMP/gnu-reference.deb" 'https://github.com/uutils/thirdparty-artifacts/releases/download/coreutils-ppa-9.12-0ubuntu1-ppa1/gnu-coreutils_9.12-0ubuntu1.ppa1_amd64.deb'
           echo "c6f5b255a927d24d769a39d714cca8b41c6125b7e04a5186c0d99007ab296cf1  $RUNNER_TEMP/gnu-reference.deb" | sha256sum -c
           dpkg-deb -x "$RUNNER_TEMP/gnu-reference.deb" "$RUNNER_TEMP/gnu-reference"
-          cut_path="$(find "$RUNNER_TEMP/gnu-reference" -name cut -print -quit)"
-          test -n "$cut_path"
-          reference_dir="$(dirname "$cut_path")"
+          dpkg-deb -c "$RUNNER_TEMP/gnu-reference.deb" > "$RUNNER_TEMP/package-layout.txt"
+          cat "$RUNNER_TEMP/package-layout.txt"
+          reference_dir="$RUNNER_TEMP/gnu-reference-bin"
+          mkdir -p "$reference_dir"
           for util in cut uniq paste comm tr fold head tail expand unexpand; do
+            binary="$(find "$RUNNER_TEMP/gnu-reference" -type f \( -name "$util" -o -name "gnu-$util" -o -name "g$util" \) -print -quit)"
+            if [ -n "$binary" ]; then
+              ln -s "$binary" "$reference_dir/$util"
+            else
+              echo "No individual binary for $util; checking multicall layout"
+              multicall="$(find "$RUNNER_TEMP/gnu-reference" -type f \( -name coreutils -o -name gnu-coreutils \) -print -quit)"
+              test -n "$multicall"
+              printf '#!/bin/sh\nexec "%s" --coreutils-prog=%s "$@"\n' "$multicall" "$util" > "$reference_dir/$util"
+              chmod +x "$reference_dir/$util"
+            fi
             "$reference_dir/$util" --version | head -n 1
             "$reference_dir/$util" --version | grep -F 'GNU coreutils) 9.12'
           done
